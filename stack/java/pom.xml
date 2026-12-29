@@ -1,0 +1,28 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>unionvote</groupId>
+  <artifactId>core</artifactId>
+  <version>1</version>
+  <properties>
+    <maven.compiler.release>25</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <!-- Swiss Post's crypto library, Apache 2.0, built from its own repository. -->
+    <dependency><groupId>ch.post.it.evoting.cryptoprimitives</groupId><artifactId>crypto-primitives</artifactId><version>1.6.2.1</version></dependency>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>2.20.1</version></dependency>
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-nop</artifactId><version>2.0.17</version></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>6.0.1</version><scope>test</scope></dependency>
+  </dependencies>
+  <build>
+    <finalName>core</finalName>
+    <plugins>
+      <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
+      <plugin>
+        <artifactId>maven-dependency-plugin</artifactId><version>3.9.0</version>
+        <executions><execution><phase>package</phase><goals><goal>copy-dependencies</goal></goals>
+          <configuration><outputDirectory>${project.build.directory}/lib</outputDirectory><includeScope>runtime</includeScope></configuration></execution></executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

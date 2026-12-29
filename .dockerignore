@@ -1,0 +1,6 @@
+**/target
+**/node_modules
+**/dist
+stack/phone/vendor
+stack/phone/core-js
+.git

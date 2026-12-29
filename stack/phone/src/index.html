@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Union vote</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#ccc, #444); --soft: light-dark(#f4f4f1, #22231f); --go: light-dark(#17603c, #7fd1a4) }
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 62rem; padding: 1.5rem; display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)) }
+  h1, h2 { font-size: 1.25rem; margin: 0 0 .75rem } h2 { font-size: 1rem; margin-top: 1.5rem }
+  #card { background: var(--soft); padding: 1rem; font-size: .9rem; overflow-x: auto }
+  table { border-collapse: collapse } td, th { border: 1px solid var(--line); padding: .3rem .5rem; text-align: left } tr.used { opacity: .4; text-decoration: line-through }
+  label { display: block; padding: .5rem 0 } input:not([type=radio]) { font: 1.1rem ui-monospace, monospace; width: 100%; box-sizing: border-box; padding: .5rem }
+  button { font: inherit; padding: .7rem 1.2rem; margin-top: .75rem } output { display: block; margin-top: 1rem; white-space: pre-wrap } .code { font-size: 2.2rem; font-weight: 700; color: var(--go); letter-spacing: .1em }
+</style>
+<main>
+  <h1>Your phone</h1>
+  <p id="who">Checking the public record…</p>
+  <form id="form" hidden></form>
+  <output id="out" aria-live="polite"></output>
+</main>
+<aside id="card"></aside>
+<script type="module" src="app.js"></script>
+</html>
