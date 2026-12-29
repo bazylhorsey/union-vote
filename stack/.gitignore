@@ -1,0 +1,9 @@
+.env
+docker-compose.override.yml
+out/
+java/target/
+phone/node_modules/
+phone/vendor/
+phone/core-js/
+phone/dist/
+phone/core/target/

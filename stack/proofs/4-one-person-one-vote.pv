@@ -1,0 +1,61 @@
+(* Every counted vote belongs to its own person on the roll, who used their ID
+   once. At least three auditors are honest. The attacker controls the network,
+   the ballot box and some members' IDs. *)
+
+free c: channel.
+type key. type blinding. type token. type blinded. type blindsig. type sig.
+
+fun pub(key): bitstring.
+fun idsign(blinded, key): bitstring.
+reduc forall m: blinded, k: key; idcheck(m, idsign(m, k), pub(k)) = true.
+(* A signature on a blinded token opens to a signature on that one token. *)
+fun blind(token, blinding): blinded.
+fun signblind(blinded, key): blindsig.
+fun sign(token, key): sig.
+reduc forall t: token, r: blinding, k: key; unblind(signblind(blind(t, r), k), r) = sign(t, k).
+reduc forall t: token, k: key; valid(t, sign(t, k), pub(k)) = true.
+
+free stolen: key.
+
+event Drew(bitstring).               (* the member's ID key *)
+event Asked(bitstring).              (* the member wanted a token *)
+event Counted(token, bitstring). (* token, row in the count *)
+
+(* The count removes repeats, so a token has one row at most. *)
+restriction t: token, i: bitstring, j: bitstring;
+  event(Counted(t, i)) && event(Counted(t, j)) ==> i = j.
+
+query t: token, i: bitstring, m: bitstring;
+  inj-event(Counted(t, i)) ==> inj-event(Drew(m)).
+(* Nobody draws in a member's name without that member's ID. *)
+query m: bitstring; event(Drew(m)) ==> event(Asked(m)) || m = pub(stolen).
+query t: token, i: bitstring; event(Counted(t, i)). (* expected to be false *)
+
+let member(id: key, tk: bitstring) =
+  new t: token; new r: blinding;
+  let b = blind(t, r) in
+  event Asked(pub(id));
+  out(c, (b, idsign(b, id)));
+  in(c, a: blindsig);
+  let s = unblind(a, r) in
+  if valid(t, s, tk) then out(c, (t, s)).
+
+(* One signature for each ID. *)
+let auditors(id: bitstring, sk: key) =
+  in(c, (b: blinded, s: bitstring)) [precise];
+  if idcheck(b, s, id) then
+  event Drew(id);
+  out(c, signblind(b, sk)).
+
+let count(tk: bitstring) =
+  in(c, (t: token, s: sig));
+  if valid(t, s, tk) then
+  new row: bitstring;
+  event Counted(t, row).
+
+process
+  new sk: key;
+  out(c, pub(sk));
+  ( (! new id: key; out(c, pub(id)); (member(id, pub(sk)) | auditors(pub(id), sk)))
+  | auditors(pub(stolen), sk)
+  | (! count(pub(sk))) )

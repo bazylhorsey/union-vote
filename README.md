@@ -9,6 +9,10 @@ key-holders, all in one web page.
 
 ![Three phone screens: a vote with malware showing the wrong code, the public record, and the count checked by two programs](docs/screens.png)
 
+**There is a second build in [`stack/`](stack/README.md).** It is the full architecture
+the project started from: Swiss Post's open libraries, a Tessera log, split keys,
+PostgreSQL and 32 containers on Docker Compose, with each party on its own.
+
 ## What it does
 
 1. **Your ID draws a token.** Rival auditors check who you are and sign a sealed

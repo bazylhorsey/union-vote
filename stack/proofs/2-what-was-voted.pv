@@ -1,0 +1,45 @@
+(* What was voted stays secret from everyone at the door and on the record, as
+   long as fewer than seven key-holders work together and one mixer is honest.
+   Here the attacker is all five auditors, the ballot box and any other voters.
+   It knows which card and token sent which ballot. The attacker also casts
+   ballots of its own and sees them counted. *)
+
+free c: channel.
+type key. type rand.
+
+fun pub(key): bitstring.
+fun seal(bitstring, rand, bitstring): bitstring.
+reduc forall m: bitstring, r: rand, k: key; open(seal(m, r, pub(k)), k) = m.
+fun lift(bitstring, key): bitstring. (* choice to the power of the line secret *)
+(* The code: the auditors raise a point they know to their shared key. *)
+fun point(bitstring, bitstring): bitstring.
+fun code(bitstring, key): bitstring.
+
+free v1, v2: bitstring.
+free codekey: key.
+
+let voter(card: bitstring, k: key, pk: bitstring, v: bitstring, box: channel) =
+  new t: bitstring; new r: rand;
+  let b = seal(v, r, pk) in
+  let p = lift(v, k) in
+  (* everything the auditors see: token, card, sealed vote, lifted choice, code *)
+  out(c, (t, card, pub(k), b, p, code(point(card, p), codekey)));
+  out(box, b);
+  sync 1;           (* the shuffle: choices open only after all votes are in *)
+  out(c, v).
+
+let othervoters(k: key, b1: channel, b2: channel) =
+  in(b1, x1: bitstring); in(b2, x2: bitstring);
+  in(c, x: bitstring);
+  if x <> x1 && x <> x2 then (* a copied ballot is refused at the door *)
+  let v = open(x, k) in
+  sync 1;
+  out(c, v).
+
+process
+  new k: key; new ka: key; new kb: key; new ca: bitstring; new cb: bitstring;
+  new b1: channel; new b2: channel;
+  out(c, pub(k));
+  ( voter(ca, ka, pub(k), choice[v1, v2], b1)
+  | voter(cb, kb, pub(k), choice[v2, v1], b2)
+  | othervoters(k, b1, b2) )

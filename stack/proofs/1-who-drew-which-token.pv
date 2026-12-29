@@ -1,0 +1,34 @@
+(* Who voted stays secret even if all five auditors AND all twelve key-holders
+   work together: the attacker has every signing key and sees every vote open.
+   Two people draw a token with their ID, then vote. The attacker can't tell
+   whether A voted v1 and B voted v2, or the other way round. *)
+
+free c: channel.
+type key. type blinding.
+
+fun blind(bitstring, blinding): bitstring.
+fun sign(bitstring, key): bitstring.
+fun idsign(bitstring, key): bitstring.
+fun pub(key): bitstring.
+(* A blind signature: taking the blinding off gives a signature on the token.
+   check fails on anything the attacker makes up. *)
+reduc forall m: bitstring, r: blinding, k: key; unblind(sign(blind(m, r), k), r) = sign(m, k).
+reduc forall m: bitstring, k: key; valid(m, sign(m, k), pub(k)) = true.
+
+free v1, v2: bitstring.
+free auditors: key. (* public, so the attacker has it *)
+
+let voter(id: key, v: bitstring) =
+  new t: bitstring; new r: blinding;
+  let b = blind(t, r) in
+  out(c, (pub(id), b, idsign(b, id)));
+  in(c, answer: bitstring);
+  let s = unblind(answer, r) in
+  if valid(t, s, pub(auditors)) then
+  sync 1;           (* both have drawn before either votes *)
+  out(c, (t, s, v)). (* the attacker gets the token and the open vote *)
+
+process
+  new a: key; new b: key;
+  out(c, (pub(a), pub(b)));
+  ( voter(a, choice[v1, v2]) | voter(b, choice[v2, v1]) )

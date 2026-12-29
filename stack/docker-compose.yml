@@ -1,0 +1,221 @@
+# The whole election, one container per party. Start it with ./run.sh.
+name: union-vote
+
+x-auditor: &auditor
+  image: union-vote/go
+  command: ["/auditor"]
+  restart: unless-stopped
+  healthcheck: &health
+    test: ["CMD", "/auditor", "health"]
+    interval: 3s
+    start_period: 20s
+x-auditor-env: &auditor-env
+  AUDITORS: &auditors http://auditor1:8080,http://auditor2:8080,http://auditor3:8080,http://auditor4:8080,http://auditor5:8080
+  BOARD: &board http://board:8080
+  LOG: &log http://log:8080
+  SMTP: mail:1025
+  SERVICE_KEY: &key ${SERVICE_KEY:?start with ./run.sh, which makes the secrets}
+x-db: &db
+  image: postgres:18-alpine
+  restart: unless-stopped
+  environment: { POSTGRES_USER: vote, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: vote }
+  healthcheck: { test: ["CMD", "pg_isready", "-U", "vote"], interval: 2s, start_period: 20s }
+x-java: &java
+  image: union-vote/java
+  restart: unless-stopped
+x-holder: &holder
+  <<: *java
+  entrypoint: ["sh", "/app/holder.sh"]
+  networks: [public]
+x-holder-env: &holder-env { BOARD: *board, SERVICE_KEY: *key, DATA: /data }
+x-mixer: &mixer
+  <<: *java
+  command: ["mixer"]
+  networks: [public]
+x-voters: &voters
+  image: union-vote/phone
+  networks: [public]
+  environment: &voters-env
+    AUDITORS: *auditors
+    BOARD: *board
+    LOG: *log
+    TALLY: http://tally:8080
+    SERVICE_KEY: *key
+    PEOPLE: "${PEOPLE:-24}"
+    TESTERS: "${TESTERS:-6}"
+  volumes: ["voters:/voters", "public:/public", "letters:/mail:ro", "./out:/out"]
+
+services:
+  # The public log (Tessera). Publishes nothing without three auditors' signatures.
+  log:
+    image: union-vote/go
+    build: { context: go }
+    command: ["/log"]
+    restart: unless-stopped
+    environment: { AUDITORS: *auditors, SERVICE_KEY: *key, DATA: /data }
+    volumes: ["log:/data"]
+    networks: [public]
+    healthcheck: { <<: *health, test: ["CMD", "/log", "health"] }
+
+  # The ballot box and its PostgreSQL.
+  board:
+    image: union-vote/go
+    command: ["/board"]
+    restart: unless-stopped
+    depends_on: { board-db: { condition: service_healthy } }
+    environment:
+      LOG: *log
+      SERVICE_KEY: *key
+      DATABASE_URL: postgres://vote:${DB_PASSWORD}@board-db/vote?pool_max_conns=60
+    networks: [public, board]
+    healthcheck: { <<: *health, test: ["CMD", "/board", "health"] }
+  board-db: { <<: *db, volumes: ["board-db:/var/lib/postgresql"], networks: [board] }
+
+  # Five rival auditors. Each has its own keys and its own PostgreSQL.
+  auditor1:
+    <<: *auditor
+    depends_on: { auditor1-db: { condition: service_healthy } }
+    environment: { <<: *auditor-env, AUDITOR: 1, NAME: "The Members' Union", DATABASE_URL: "postgres://vote:${DB_PASSWORD}@auditor1-db/vote" }
+    volumes: ["public:/public:ro"]
+    networks: [public, auditor1]
+  auditor1-db: { <<: *db, volumes: ["auditor1-db:/var/lib/postgresql"], networks: [auditor1] }
+  auditor2:
+    <<: *auditor
+    depends_on: { auditor2-db: { condition: service_healthy } }
+    environment: { <<: *auditor-env, AUDITOR: 2, NAME: "Rank and File", DATABASE_URL: "postgres://vote:${DB_PASSWORD}@auditor2-db/vote" }
+    volumes: ["public:/public:ro"]
+    networks: [public, auditor2]
+  auditor2-db: { <<: *db, volumes: ["auditor2-db:/var/lib/postgresql"], networks: [auditor2] }
+  auditor3:
+    <<: *auditor
+    depends_on: { auditor3-db: { condition: service_healthy } }
+    environment: { <<: *auditor-env, AUDITOR: 3, NAME: "Retired Members", DATABASE_URL: "postgres://vote:${DB_PASSWORD}@auditor3-db/vote" }
+    volumes: ["public:/public:ro"]
+    networks: [public, auditor3]
+  auditor3-db: { <<: *db, volumes: ["auditor3-db:/var/lib/postgresql"], networks: [auditor3] }
+  auditor4:
+    <<: *auditor
+    depends_on: { auditor4-db: { condition: service_healthy } }
+    environment: { <<: *auditor-env, AUDITOR: 4, NAME: "The Employers' Group", DATABASE_URL: "postgres://vote:${DB_PASSWORD}@auditor4-db/vote" }
+    volumes: ["public:/public:ro"]
+    networks: [public, auditor4]
+  auditor4-db: { <<: *db, volumes: ["auditor4-db:/var/lib/postgresql"], networks: [auditor4] }
+  auditor5:
+    <<: *auditor
+    depends_on: { auditor5-db: { condition: service_healthy } }
+    environment: { <<: *auditor-env, AUDITOR: 5, NAME: "The University", DATABASE_URL: "postgres://vote:${DB_PASSWORD}@auditor5-db/vote" }
+    volumes: ["public:/public:ro"]
+    networks: [public, auditor5]
+  auditor5-db: { <<: *db, volumes: ["auditor5-db:/var/lib/postgresql"], networks: [auditor5] }
+
+  # Twelve key-holders with a PKCS#11 security module each. Any seven can count.
+  holder1: { <<: *holder, environment: { <<: *holder-env, HOLDER: 1, HSM_PIN: "${HSM_PIN}1" }, volumes: ["holder1:/data"] }
+  holder2: { <<: *holder, environment: { <<: *holder-env, HOLDER: 2, HSM_PIN: "${HSM_PIN}2" }, volumes: ["holder2:/data"] }
+  holder3: { <<: *holder, environment: { <<: *holder-env, HOLDER: 3, HSM_PIN: "${HSM_PIN}3" }, volumes: ["holder3:/data"] }
+  holder4: { <<: *holder, environment: { <<: *holder-env, HOLDER: 4, HSM_PIN: "${HSM_PIN}4" }, volumes: ["holder4:/data"] }
+  holder5: { <<: *holder, environment: { <<: *holder-env, HOLDER: 5, HSM_PIN: "${HSM_PIN}5" }, volumes: ["holder5:/data"] }
+  holder6: { <<: *holder, environment: { <<: *holder-env, HOLDER: 6, HSM_PIN: "${HSM_PIN}6" }, volumes: ["holder6:/data"] }
+  holder7: { <<: *holder, environment: { <<: *holder-env, HOLDER: 7, HSM_PIN: "${HSM_PIN}7" }, volumes: ["holder7:/data"] }
+  holder8: { <<: *holder, environment: { <<: *holder-env, HOLDER: 8, HSM_PIN: "${HSM_PIN}8" }, volumes: ["holder8:/data"] }
+  holder9: { <<: *holder, environment: { <<: *holder-env, HOLDER: 9, HSM_PIN: "${HSM_PIN}9" }, volumes: ["holder9:/data"] }
+  holder10: { <<: *holder, environment: { <<: *holder-env, HOLDER: 10, HSM_PIN: "${HSM_PIN}10" }, volumes: ["holder10:/data"] }
+  holder11: { <<: *holder, environment: { <<: *holder-env, HOLDER: 11, HSM_PIN: "${HSM_PIN}11" }, volumes: ["holder11:/data"] }
+  holder12: { <<: *holder, environment: { <<: *holder-env, HOLDER: 12, HSM_PIN: "${HSM_PIN}12" }, volumes: ["holder12:/data"] }
+
+  # Three mixers. The votes stay secret if one of them is honest.
+  mixer1: { <<: *mixer, environment: { BOARD: *board, SERVICE_KEY: *key, MIXER: 1, DATA: /data }, volumes: ["mixer1:/data"] }
+  mixer2: { <<: *mixer, environment: { BOARD: *board, SERVICE_KEY: *key, MIXER: 2, DATA: /data }, volumes: ["mixer2:/data"] }
+  mixer3: { <<: *mixer, environment: { BOARD: *board, SERVICE_KEY: *key, MIXER: 3, DATA: /data }, volumes: ["mixer3:/data"] }
+
+  printer:
+    <<: *java
+    build: { context: java }
+    command: ["printer"]
+    environment: { AUDITORS: *auditors, SERVICE_KEY: *key, MAIL: /mail }
+    volumes: ["letters:/mail"]
+    networks: [public]
+
+  # Asks each party for its step. Holds no secret.
+  tally:
+    <<: *java
+    command: ["tally"]
+    environment:
+      AUDITORS: *auditors
+      BOARD: *board
+      LOG: *log
+      HOLDERS: http://holder1:8080,http://holder2:8080,http://holder3:8080,http://holder4:8080,http://holder5:8080,http://holder6:8080,http://holder7:8080,http://holder8:8080,http://holder9:8080,http://holder10:8080,http://holder11:8080,http://holder12:8080
+      MIXERS: http://mixer1:8080,http://mixer2:8080,http://mixer3:8080
+      PRINTER: http://printer:8080
+      SERVICE_KEY: *key
+      PUBLIC: /public
+    volumes: ["public:/public"]
+    networks: [public]
+
+  # Catches the alert emails. Read them at http://localhost:8025
+  mail:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [public]
+
+  # The voting page, at http://localhost:8080
+  web:
+    <<: *voters
+    build: { context: .., dockerfile: stack/phone/Dockerfile }
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+
+  # ------------------------------ run once, with `docker compose run --rm`
+  election: { <<: *voters, profiles: [tools] }
+  check-java:
+    image: union-vote/java
+    profiles: [tools]
+    command: ["check", *board]
+    networks: [public]
+    volumes: ["./out:/out"]
+  check-go:
+    image: union-vote/go
+    profiles: [tools]
+    command: ["/check", *board]
+    networks: [public]
+    volumes: ["./out:/out"]
+  proofs:
+    image: union-vote/proofs
+    build: { context: proofs }
+    profiles: [tools]
+
+networks:
+  public:
+  board:
+  auditor1:
+  auditor2:
+  auditor3:
+  auditor4:
+  auditor5:
+
+volumes:
+  log:
+  board-db:
+  public:
+  letters:
+  voters:
+  auditor1-db:
+  auditor2-db:
+  auditor3-db:
+  auditor4-db:
+  auditor5-db:
+  holder1:
+  holder2:
+  holder3:
+  holder4:
+  holder5:
+  holder6:
+  holder7:
+  holder8:
+  holder9:
+  holder10:
+  holder11:
+  holder12:
+  mixer1:
+  mixer2:
+  mixer3:
