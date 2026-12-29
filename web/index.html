@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Union vote prototype</title>
+<meta name="claude:search" content="A working prototype of an online ballot for a made-up union contract vote. You draw an anonymous token, seal a vote, compare a code with a mailed card, watch the public record, open the count with split keys and try attacks on it. Blue envelope pattern, white code card, bottom tabs. Also called an e-voting demo or digital democracy simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Mono:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <b id="title">Contract vote</b>
+    <span id="when">Setting up</span>
+    <button id="next" data-a="next" hidden>Next day</button>
+  </div>
+  <div id="days" role="img" aria-label="Days of voting"></div>
+</header>
+<main id="main" tabindex="-1">
+  <section id="loading" class="tint">
+    <div class="sheet">
+      <h1>Setting up the vote</h1>
+      <p id="stage">Loading the voting code.</p>
+      <progress id="prog" max="5" value="0"></progress>
+      <p class="small">A prototype with made-up members. The locks, keys and proofs are real, and all of it runs on your device.</p>
+    </div>
+  </section>
+</main>
+<nav aria-label="Sections">
+  <a href="#vote">Vote</a><a href="#record">Record</a><a href="#count">Count</a><a href="#attacks">Attacks</a><a href="#limits">Limits</a>
+</nav>
+<script src="app.js"></script>
+</body>
+</html>
