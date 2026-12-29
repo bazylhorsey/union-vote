@@ -43,7 +43,7 @@ x-voters: &voters
     SERVICE_KEY: *key
     PEOPLE: "${PEOPLE:-24}"
     TESTERS: "${TESTERS:-6}"
-  volumes: ["voters:/voters", "public:/public", "letters:/mail:ro"]
+  volumes: ["voters:/voters", "public:/public", "letters:/mail:ro", "./out:/out"]
 
 services:
   # The public log (Tessera). Publishes nothing without three auditors' signatures.
@@ -179,6 +179,10 @@ services:
     command: ["/check", *board]
     networks: [public]
     volumes: ["./out:/out"]
+  proofs:
+    image: union-vote/proofs
+    build: { context: proofs }
+    profiles: [tools]
 
 networks:
   public:

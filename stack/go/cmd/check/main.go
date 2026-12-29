@@ -67,7 +67,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: check <record.json or address of the ballot box>")
 		os.Exit(2)
 	}
-	c := &checker{phase: "setup", qs: map[string]*question{}, shares: map[[2]int]*big.Int{}}
+	c := newChecker()
 	if err := c.run(os.Args[1]); err != nil {
 		fmt.Println("FAIL", err)
 		os.Exit(1)
@@ -96,12 +96,55 @@ func (c *checker) run(from string) (err error) {
 	if rec.From != 0 || len(rec.Entries) == 0 {
 		return errors.New("this is not a whole record")
 	}
+	if err := c.signed(&rec); err != nil {
+		return err
+	}
+	if err := c.replay(&rec); err != nil {
+		return err
+	}
+	if !c.result {
+		return errors.New("the vote is not counted yet")
+	}
+	out, _ := json.Marshal(map[string]any{"result": c.compute()})
+	fmt.Println(string(out))
+	return nil
+}
+
+// signed checks that three auditors co-signed exactly these entries.
+func (c *checker) signed(rec *wire.Record) error {
+	var first wire.Entry
+	var cfg wire.Config
+	if err := json.Unmarshal([]byte(rec.Entries[0]), &first); err != nil {
+		return err
+	}
+	if err := json.Unmarshal([]byte(rec.Blobs[first.Blob]), &cfg); err != nil {
+		return err
+	}
+	var ws []string
+	for _, a := range cfg.Auditors {
+		ws = append(ws, a.Witness)
+	}
+	cp, err := wire.OpenCheckpoint([]byte(rec.Checkpoint), cfg.Log, ws)
+	if err != nil {
+		return err
+	}
+	for _, line := range rec.Entries {
+		c.leaves = append(c.leaves, rfc6962.DefaultHasher.HashLeaf([]byte(line)))
+	}
+	if cp.Size != uint64(len(c.leaves)) || string(cp.Root) != string(root(c.leaves)) {
+		return errors.New("the record does not match its checkpoint")
+	}
+	ok("%d entries, co-signed by three auditors", cp.Size)
+	return nil
+}
+
+// replay follows the rules from the first entry to the last.
+func (c *checker) replay(rec *wire.Record) error {
 	for i, line := range rec.Entries {
 		var e wire.Entry
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			return err
 		}
-		c.leaves = append(c.leaves, rfc6962.DefaultHasher.HashLeaf([]byte(line)))
 		body, have := rec.Blobs[e.Blob]
 		if !have || wire.Sha([]byte(body)) != e.Blob {
 			return fmt.Errorf("entry %d (%s): a body does not match its hash", i, e.Type)
@@ -113,23 +156,6 @@ func (c *checker) run(from string) (err error) {
 			return fmt.Errorf("entry %d (%s): %w", i, e.Type, err)
 		}
 	}
-	var ws []string
-	for _, a := range c.cfg.Auditors {
-		ws = append(ws, a.Witness)
-	}
-	cp, err := wire.OpenCheckpoint([]byte(rec.Checkpoint), c.cfg.Log, ws)
-	if err != nil {
-		return err
-	}
-	if cp.Size != uint64(len(c.leaves)) || string(cp.Root) != string(root(c.leaves)) {
-		return errors.New("the record does not match its checkpoint")
-	}
-	ok("%d entries, co-signed by three auditors", cp.Size)
-	if !c.result {
-		return errors.New("the vote is not counted yet")
-	}
-	out, _ := json.Marshal(map[string]any{"result": c.compute()})
-	fmt.Println(string(out))
 	return nil
 }
 
@@ -636,4 +662,8 @@ func (c *checker) compute() map[string]wire.QuestionResult {
 		out[id] = r
 	}
 	return out
+}
+
+func newChecker() *checker {
+	return &checker{phase: "setup", qs: map[string]*question{}, shares: map[[2]int]*big.Int{}}
 }

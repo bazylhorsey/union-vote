@@ -1,0 +1,50 @@
+(* Recorded as cast. The phone, the network and the ballot box are the attacker.
+   At least three auditors are honest, and the paper card reached the voter
+   unread. If the code on the screen matches the card, the vote the voter
+   wanted is on the record. And nothing is recorded for a card line whose cast
+   key was never typed in. *)
+
+free c: channel.
+type key.
+
+fun lift(bitstring, key): bitstring.
+fun code(bitstring, nat, bitstring, key): bitstring [private].
+fun pub(key): bitstring.
+
+event Happy(bitstring, nat, bitstring).    (* card, line, choice *)
+event Typed(bitstring, nat).
+event Recorded(bitstring, nat, bitstring).
+
+query card: bitstring, l: nat, v: bitstring;
+  event(Happy(card, l, v)) ==> event(Recorded(card, l, v)).
+query card: bitstring, l: nat, v: bitstring;
+  event(Recorded(card, l, v)) ==> event(Typed(card, l)).
+(* One line, one vote. *)
+query card: bitstring, l: nat, v: bitstring, w: bitstring;
+  event(Recorded(card, l, v)) && event(Recorded(card, l, w)) ==> v = w.
+(* Not empty promises: a voter can get this far. Expected to be false. *)
+query card: bitstring, l: nat, v: bitstring; event(Happy(card, l, v)).
+
+(* The voter gives the phone the choice and the cast key, and compares. *)
+let voter(card: bitstring, l: nat, k: key, codes: key) =
+  in(c, v: bitstring);
+  event Typed(card, l);
+  out(c, (v, k));
+  in(c, shown: bitstring);
+  if shown = code(card, l, lift(v, k), codes) then event Happy(card, l, v).
+
+(* The auditors take one ballot for each card line. It must prove knowledge of
+   the cast key. They give the code only when the ballot is on the record. *)
+let auditors(card: bitstring, l: nat, k: key, codes: key) =
+  in(c, (v: bitstring, k2: key)) [precise];
+  if k2 = k then
+  event Recorded(card, l, v);
+  out(c, code(card, l, lift(v, k), codes)).
+
+process
+  new codes: key;
+  ! new card: bitstring; out(c, card);
+    new k1: key; new k2: key;
+    out(c, (pub(k1), pub(k2)));
+    ( voter(card, 1, k1, codes) | auditors(card, 1, k1, codes)
+    | voter(card, 2, k2, codes) | auditors(card, 2, k2, codes) )

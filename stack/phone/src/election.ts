@@ -1,8 +1,8 @@
 // Runs an election from the outside: the union office that hands out the cards,
 // a crowd of simulated voters with real phone code, the test voters, and a few
 // attackers. Each command does one stage, so parties can be stopped in between.
-import { randomInt, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
@@ -14,7 +14,7 @@ import type { Identity, Net, Rules, Token, Vote } from "./phone";
 const env = (k: string, def = "") => process.env[k] || def;
 const net: Net = { auditors: env("AUDITORS").split(","), board: env("BOARD"), log: env("LOG") };
 const KEY = { "X-Service-Key": env("SERVICE_KEY") };
-const PUBLIC = env("PUBLIC", "/public"), MAIL = env("MAIL", "/mail"), VOTERS = env("VOTERS", "/voters");
+const PUBLIC = env("PUBLIC", "/public"), MAIL = env("MAIL", "/mail"), VOTERS = env("VOTERS", "/voters"), OUT = env("OUT", "/out");
 const people = Number(env("PEOPLE", "24")), testers = Number(env("TESTERS", "6")), DAYS = 10;
 
 interface CardLine { line: number; key: string; codes: string[] }
@@ -226,7 +226,6 @@ async function close() {
   for (const p of s.people) for (const { id: q } of questions) {
     const v = s.votes[`${p.member} ${q}`];
     if (v && !(await phone.onRecord(net, s.rules!, v))) throw new Error(`a ballot of ${p.member} is not on the record`);
-    if (people > 4) break; // one question each is enough here, the checkers read all of it
   }
   say("the vote is closed, and every voter found their ballot on the co-signed record");
 }
@@ -244,6 +243,32 @@ async function count() {
     if (extra < 0 || extra > 1 || x.votes.some((n: number, i: number) => n < want[i])) throw new Error(`the count is wrong, expected ${want}`);
   }
   say("\nThe count matches what the simulated voters' phones sent");
+}
+
+/** Saves the public record, and copies of it that someone changed afterwards. */
+async function exportRecord() {
+  const raw = JSON.stringify(await phone.call(net.board + "/record"));
+  const change = (name: string, f: (r: any, at: (type: string) => number) => void) => {
+    const r = JSON.parse(raw);
+    f(r, (type) => r.entries.findIndex((e: string) => JSON.parse(e).type === type));
+    writeFileSync(join(OUT, `${name}.json`), JSON.stringify(r));
+  };
+  // Puts a new body in and mends the hash that names it, as an insider would.
+  const swap = (r: any, i: number, f: (b: any) => void) => {
+    const e = JSON.parse(r.entries[i]), b = JSON.parse(r.blobs[e.blob]);
+    f(b);
+    const text = JSON.stringify(b);
+    e.blob = createHash("sha256").update(text).digest("hex");
+    r.blobs[e.blob] = text;
+    r.entries[i] = JSON.stringify(e);
+  };
+  writeFileSync(join(OUT, "record.json"), raw);
+  change("changed-body", (r, at) => { const b = JSON.parse(r.entries[at("ballot")]).blob; r.blobs[b] = r.blobs[b].replace(/"gamma":"./, '"gamma":"5'); });
+  change("dropped-ballot", (r, at) => r.entries.splice(at("ballot"), 1));
+  change("changed-result", (r, at) => swap(r, at("result"), (b) => b.chair.votes.reverse()));
+  const paper = join(PUBLIC, "paper-rerun.html");
+  if (existsSync(paper)) copyFileSync(paper, join(OUT, "paper-rerun.html"));
+  say("the record and three changed copies are in out/");
 }
 
 // ------------------------------------------------- the page for a real person
@@ -282,9 +307,9 @@ function web() {
 
 if (isMainThread) {
   const [cmd, arg] = process.argv.slice(2);
-  const all: Record<string, () => unknown> = { setup, vote: () => vote(Number(arg ?? DAYS)), close, count, web };
+  const all: Record<string, () => unknown> = { setup, vote: () => vote(Number(arg ?? DAYS)), close, count, export: exportRecord, web };
   if (!all[cmd]) {
-    console.error("usage: setup | vote [up to day] | close | count | web");
+    console.error("usage: setup | vote [up to day] | close | count | export | web");
     process.exit(2);
   }
   Promise.resolve(all[cmd]()).then(

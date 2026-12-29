@@ -58,7 +58,7 @@ final class Tally {
 					try {
 						return f.ask(k);
 					} catch (final Exception e) {
-						System.err.println(e.getMessage());
+						System.err.println(e);
 						return null;
 					}
 				}));
